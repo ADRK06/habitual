@@ -1,4 +1,4 @@
-from flask import Flask, redirect, render_template, url_for
+from flask import Flask, redirect, render_template, request, url_for
 from flask_login import LoginManager, current_user
 from flask_migrate import Migrate
 from flask_sqlalchemy import SQLAlchemy
@@ -79,5 +79,25 @@ def create_app(config_class=Config):
         if current_user.is_authenticated:
             return redirect(url_for("colony.colony_home"))
         return render_template("landing.html")
+
+    @app.after_request
+    def disable_bfcache_for_authenticated_pages(response):
+        # Chrome's back-forward cache restores a page's exact rendered DOM
+        # (name, avatar, nav - everything) when the user hits Back, without
+        # re-contacting the server at all - so after logout, Back can show
+        # that stale snapshot even though the session itself is genuinely
+        # gone (any real click/submit from it correctly bounces to login;
+        # this is a pure visual leak, not an auth bypass, but a real one on
+        # a shared/public computer). no-store makes a page ineligible for
+        # bfcache, forcing Back to re-fetch from the server instead, which
+        # then sees the cleared session and redirects to login for real.
+        # Global, like inject_avatar_layers above, not threaded per-route -
+        # a per-route header is exactly the kind of thing that's easy to
+        # miss on a new page (same lesson nav_balance/nav_streak taught).
+        # Skips static files - those aren't sensitive and losing the
+        # browser's own cache for them would be pure waste.
+        if current_user.is_authenticated and request.endpoint != "static":
+            response.headers["Cache-Control"] = "no-store"
+        return response
 
     return app

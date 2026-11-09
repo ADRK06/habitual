@@ -242,3 +242,75 @@ def test_logout_requires_login(client):
     response = client.post("/logout")
     assert response.status_code == 302
     assert "/login" in response.location
+
+
+def test_logout_redirects_to_the_public_home_route(client, db):
+    _create_user(db)
+    client.post("/login", data={"username": "aadhira", "password": VALID_PASSWORD, "next": ""})
+
+    response = client.post("/logout")
+
+    assert response.status_code == 302
+    assert response.location == "/"
+
+
+def test_logout_clears_the_session(client, db):
+    _create_user(db)
+    client.post("/login", data={"username": "aadhira", "password": VALID_PASSWORD, "next": ""})
+    assert client.get("/colony").status_code == 200  # confirms we were actually logged in
+
+    client.post("/logout")
+
+    # Every page behind @login_required must now bounce to login, not
+    # render - the session itself is gone, not just this one request's
+    # view of it.
+    protected = client.get("/colony")
+    assert protected.status_code == 302
+    assert "/login" in protected.location
+
+
+def test_logout_get_is_not_allowed(client, db):
+    # The route is registered POST-only (habitual/auth.py) - Werkzeug's
+    # own routing already 405s a GET before the view (or its
+    # @login_required) ever runs, confirmed here for both an
+    # authenticated and an anonymous request so this can't silently
+    # regress into a 500 either way.
+    _create_user(db)
+    client.post("/login", data={"username": "aadhira", "password": VALID_PASSWORD, "next": ""})
+    assert client.get("/logout").status_code == 405
+
+    client.post("/logout")  # back to logged-out
+    assert client.get("/logout").status_code == 405
+
+
+def test_logout_without_csrf_token_is_rejected():
+    # The app fixture's default TestConfig disables CSRF - needs its own
+    # app instance with it enabled, same pattern test_base_layout.py's
+    # test_htmx_header_satisfies_csrf already uses. CSRFProtect is global
+    # (habitual/__init__.py), so logging in ALSO needs a real token here -
+    # fetched from a real page the same way the browser's own meta tag
+    # would issue one - to isolate the one thing under test (logout's own
+    # CSRF check) from that.
+    import re
+
+    from habitual import create_app, db as _db
+    from habitual.config import TestConfigWithCSRF
+
+    app = create_app(TestConfigWithCSRF)
+    with app.app_context():
+        _db.create_all()
+        user = User(name="Aadhira", username="aadhira", timezone="Asia/Kolkata", avatar=dict(game.DEFAULT_AVATAR))
+        user.set_password(VALID_PASSWORD)
+        _db.session.add(user)
+        _db.session.commit()
+
+        client = app.test_client()
+        login_page = client.get("/login").get_data(as_text=True)
+        token = re.search(r'name="csrf_token"[^>]*value="([^"]+)"', login_page).group(1)
+        login_resp = client.post(
+            "/login", data={"username": "aadhira", "password": VALID_PASSWORD, "next": "", "csrf_token": token},
+        )
+        assert login_resp.status_code == 302  # confirms we're actually logged in before the real check below
+
+        rejected = client.post("/logout")  # no csrf_token field this time
+        assert rejected.status_code == 400

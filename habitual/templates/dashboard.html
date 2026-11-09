@@ -79,13 +79,6 @@
   <div class="flex flex-wrap items-center gap-2 pb-6 lg:hidden">
     <button type="button" @click="createRoomOpen = true" class="h-10 border border-border bg-transparent px-4 font-display text-xs uppercase text-text transition hover:border-accent">+ Create fleet</button>
     <button type="button" @click="joinRoomOpen = true" class="h-10 border border-border bg-transparent px-4 font-display text-xs uppercase text-text transition hover:border-accent">Join fleet</button>
-    <form method="post" action="{{ url_for('auth.logout') }}" class="ml-auto">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button type="submit" class="relative h-10 border border-border bg-transparent px-4 font-display text-xs uppercase text-text transition hover:border-accent disabled:cursor-not-allowed disabled:opacity-60">
-        <span class="btn-label">Log out</span>
-        {{ spinner() }}
-      </button>
-    </form>
   </div>
 
   <main class="flex flex-col gap-6 pb-20 lg:flex-row lg:items-start">
@@ -191,14 +184,6 @@
         <button type="button" @click="createRoomOpen = true" class="h-10 border border-border bg-transparent px-4 font-display text-xs uppercase text-text transition hover:border-accent">+ Create fleet</button>
         <button type="button" @click="joinRoomOpen = true" class="h-10 border border-border bg-transparent px-4 font-display text-xs uppercase text-text transition hover:border-accent">Join fleet</button>
       </div>
-
-      <form method="post" action="{{ url_for('auth.logout') }}" class="hidden lg:block">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button type="submit" class="relative h-10 w-full border border-border bg-transparent px-4 font-display text-xs uppercase text-text transition hover:border-accent disabled:cursor-not-allowed disabled:opacity-60">
-          <span class="btn-label">Log out</span>
-          {{ spinner() }}
-        </button>
-      </form>
     </aside>
   </main>
 

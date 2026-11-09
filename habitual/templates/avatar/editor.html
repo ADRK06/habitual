@@ -93,6 +93,18 @@
     <a href="{{ url_for('colony.edit_planet') }}" class="font-body text-xs text-text-muted underline hover:text-text">
       Edit planet
     </a>
+    {# Addition: there was no Log out control reachable on phone at all
+       (the top bar is too tight for one, and there's no phone drawer/
+       menu) - this page is the one place phone already surfaces
+       account-level links, so it's the natural home for this one too.
+       Plain form, not a link - logout is a POST. #}
+    <form method="post" action="{{ url_for('auth.logout') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="relative font-body text-xs text-text-muted underline hover:text-text disabled:cursor-not-allowed disabled:opacity-60">
+        <span class="btn-label">Log out</span>
+        {{ spinner(size='3') }}
+      </button>
+    </form>
   </div>
   {% endif %}
 

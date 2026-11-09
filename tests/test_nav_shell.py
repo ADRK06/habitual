@@ -277,3 +277,40 @@ def test_habits_nav_item_still_goes_to_dashboard_not_colony(client, db):
     html = client.get("/colony").get_data(as_text=True)
 
     assert re.search(r'<a\s+href="/dashboard"[^>]*>\s*<svg.*?</svg>\s*HABITS', html, re.S) is not None
+
+
+# -- Log out - owner report: no visible Log out button anywhere ------------
+# (habitual.auth.logout already existed, POST-only, correct - it was just
+# never linked anywhere except two now-redundant buttons on /dashboard
+# specifically, which isn't even "home" any more. Desktop: moved to the
+# persistent sidebar, below the nav list. Phone (no room in the top bar,
+# no drawer/menu exists to put it in instead): the Commander locker page,
+# next to the Account security link that's already there.)
+
+
+def test_sidebar_has_a_log_out_form_posting_to_the_logout_route(client, db):
+    _login(client, db)
+    html = client.get("/colony").get_data(as_text=True)
+
+    assert f'<form method="post" action="{"/logout"}"' in html
+    assert "Log out" in html
+
+
+def test_commander_locker_has_a_log_out_form_too(client, db):
+    # The one place phone can reach it (see section comment above).
+    _login(client, db)
+
+    html = client.get("/commander").get_data(as_text=True)
+
+    assert f'<form method="post" action="{"/logout"}"' in html
+    assert "Log out" in html
+
+
+def test_dashboard_no_longer_has_its_own_duplicate_log_out_buttons(client, db):
+    # The two dashboard-local forms are gone now that the sidebar/
+    # Commander ones are the canonical, always-reachable ones - confirms
+    # the cleanup, not just the addition.
+    _login(client, db)
+    html = client.get("/dashboard").get_data(as_text=True)
+
+    assert html.count('action="/logout"') == 1  # the persistent sidebar's, included on every page

@@ -47,6 +47,31 @@ def test_authenticated_user_redirected_from_home_to_colony(client, db):
     assert response.location == "/colony"
 
 
+def test_authenticated_pages_are_marked_no_store_not_bfcache_eligible(client, db):
+    # Caught live in the browser while verifying logout: Chrome's bfcache
+    # restores a page's exact rendered DOM (name, avatar, nav) on Back
+    # without recontacting the server - after logout, that can show a
+    # stale "still logged in"-looking page even though the session is
+    # genuinely gone. no-store on every authenticated response is what
+    # makes Back re-fetch for real instead of restoring that snapshot.
+    user = User(name="Aadhira", username="cachecheck")
+    user.set_password("Sup3r$ecret")
+    db.session.add(user)
+    db.session.commit()
+    client.post("/login", data={"username": "cachecheck", "password": "Sup3r$ecret", "next": ""})
+
+    response = client.get("/colony")
+
+    assert response.headers.get("Cache-Control") == "no-store"
+
+
+def test_logged_out_pages_are_not_marked_no_store(client):
+    # Landing/login aren't personalized - no reason to defeat the
+    # browser's own caching for them.
+    response = client.get("/")
+    assert response.headers.get("Cache-Control") != "no-store"
+
+
 def test_flashed_message_with_quotes_does_not_break_page(app, client):
     @app.get("/__test_flash")
     def _test_flash():
