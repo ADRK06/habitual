@@ -14,11 +14,14 @@
     <div class="mx-auto flex h-12 w-12 items-center justify-center border border-success text-2xl text-success">✓</div>
     <h1 class="mt-4 font-display text-xl uppercase tracking-wide text-text">Email verified</h1>
     <p class="mt-2 text-sm text-text-muted">You're all set - this email can now be used to recover your account.</p>
+    {# "Go to colony" - home means colony.colony_home since Phase 4a, not
+       the habit list (habits.dashboard) - see habitual/__init__.py's
+       home() route, which every logo link already redirects through. #}
     <a
-      href="{{ url_for('habits.dashboard') if already_logged_in else url_for('auth.login') }}"
+      href="{{ url_for('colony.colony_home') if already_logged_in else url_for('auth.login') }}"
       class="mt-6 flex min-h-11 w-full items-center justify-center bg-accent px-4 font-display text-sm uppercase tracking-wide text-bg transition hover:opacity-90"
     >
-      {{ "Go to dashboard" if already_logged_in else "Log in" }}
+      {{ "Go to colony" if already_logged_in else "Log in" }}
     </a>
     {% else %}
     <div class="mx-auto flex h-12 w-12 items-center justify-center border border-danger text-2xl text-danger">⚠</div>

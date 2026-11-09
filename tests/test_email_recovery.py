@@ -119,6 +119,22 @@ def test_signup_sends_verification_email_and_logs_in(client, db):
     assert user.email_verified_at is None
 
 
+def test_check_email_page_links_to_colony_not_dashboard(client, db):
+    # Owner-report audit: "Go to dashboard" meant "keep using Habitual in
+    # the meantime" - that's colony.colony_home since Phase 4a, not the
+    # habit list.
+    client.post("/signup", data={
+        "name": "Aadhira", "username": "aadhira", "email": "aadhira@example.com",
+        "password": VALID_PASSWORD, "confirm_password": VALID_PASSWORD, "timezone": "Asia/Kolkata",
+    })
+
+    html = client.get("/check-email").get_data(as_text=True)
+
+    assert "Go to colony" in html
+    assert 'href="/colony"' in html
+    assert "Go to dashboard" not in html
+
+
 # -- verify-email click --------------------------------------------------------
 
 
@@ -163,6 +179,36 @@ def test_verify_email_expired_token_rejected(client, db):
     token = _last_token(client)
     response = client.get(f"/verify-email/{token}")
     assert b"invalid or has expired" in response.data
+
+
+def test_verify_email_success_links_a_logged_in_user_to_colony_not_dashboard(client, db):
+    # Owner-report audit: "Go to dashboard" meant "continue into the app",
+    # which is colony.colony_home since Phase 4a - this screen was never
+    # updated when that changed.
+    _login(client, db, verified=False)
+    client.post("/resend-verification", data={})
+    token = _last_token(client)
+
+    html = client.get(f"/verify-email/{token}").get_data(as_text=True)
+
+    assert "Go to colony" in html
+    assert 'href="/colony"' in html
+    assert "Go to dashboard" not in html
+
+
+def test_verify_email_success_sends_a_logged_out_visitor_to_login(client, db):
+    # The already_logged_in=False branch is unrelated to the colony/
+    # dashboard question - it's unchanged, confirmed here so the fix above
+    # didn't accidentally touch it.
+    user = _login(client, db, verified=False)
+    client.post("/resend-verification", data={})
+    token = _last_token(client)
+    client.post("/logout")
+
+    html = client.get(f"/verify-email/{token}").get_data(as_text=True)
+
+    assert "Log in" in html
+    assert 'href="/colony"' not in html
 
 
 def test_verifying_claims_the_email_from_another_accounts_unverified_claim(client, db):
@@ -470,6 +516,20 @@ def test_client_ip_falls_back_to_remote_addr_without_header(app):
 
 
 # -- change email (account security) -------------------------------------------
+
+
+def test_account_security_back_link_goes_to_colony_not_dashboard(client, db):
+    # Owner-report audit: this page is only ever reached from the
+    # Commander locker's own "Account security" link (Phase 4b), never
+    # from the habit list, so "Back to dashboard" was a mislabeled "back
+    # to home" link, not a "back to where I came from" one.
+    _login(client, db, email="old@example.com", verified=True)
+
+    html = client.get("/account/security").get_data(as_text=True)
+
+    assert "Back to colony" in html
+    assert 'href="/colony"' in html
+    assert "Back to dashboard" not in html
 
 
 def test_change_email_stages_pending_and_sends_to_new_address(client, db):

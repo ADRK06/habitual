@@ -28,7 +28,10 @@
     </form>
 
     <p class="mt-4 text-xs text-text-muted">Didn't get it? Check spam, or resend above.</p>
-    <a href="{{ url_for('habits.dashboard') }}" class="mt-4 inline-block text-sm text-accent hover:underline">Go to dashboard</a>
+    {# "Go to colony" - home means colony.colony_home since Phase 4a, not
+       the habit list (habits.dashboard) - see habitual/__init__.py's
+       home() route, which every logo link already redirects through. #}
+    <a href="{{ url_for('colony.colony_home') }}" class="mt-4 inline-block text-sm text-accent hover:underline">Go to colony</a>
   </div>
 </div>
 {% endblock %}

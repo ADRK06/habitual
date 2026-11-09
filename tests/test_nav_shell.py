@@ -226,3 +226,54 @@ def test_nav_balance_pill_reflects_the_real_point_balance(client, db):
     m = re.search(r'text-phosphor">\s*<svg.*?</svg>\s*(\d+)\s*</span>', html, re.S)
     assert m is not None, "energy pill not found in rendered dashboard"
     assert m.group(1) == "5"
+
+
+# -- logo/home link - owner report: clicking it landed on /dashboard --------
+# (investigation: this didn't reproduce - habitual/__init__.py's home()
+# route already redirects an authenticated GET / to colony.colony_home,
+# since Phase 4a (test_base_layout.py's test_authenticated_user_redirected_
+# from_home_to_colony already covers that, unchanged by this round) - and
+# every logo <a> already points at url_for('home'), never at habits.
+# dashboard directly. These tests cover the one thing that WAS missing:
+# the logo element itself, and a regression guard that the real HABITS nav
+# item is untouched.)
+
+
+def test_sidebar_logo_links_to_the_home_route_which_goes_to_colony(client, db):
+    _login(client, db)
+    html = client.get("/dashboard").get_data(as_text=True)
+
+    # The sidebar's own wordmark link - desktop only (see the next test for
+    # why there's no phone equivalent to check).
+    assert 'href="/" class="flex items-center gap-2.5 no-underline text-bone">' in html
+
+    # And that target genuinely resolves to colony for this logged-in user -
+    # not just a hopeful href, the real redirect chain a click follows.
+    response = client.get("/")
+    assert response.status_code == 302
+    assert response.location == "/colony"
+
+
+def test_phone_hud_has_no_separate_logo_element_to_check():
+    # Investigation finding, not a bug: PhoneHud.dc.html (the mock
+    # habitual/templates/partials/nav/phone_hud.html is ported 1:1 from)
+    # never had a wordmark/logo of its own - the phone top bar is only the
+    # commander avatar block (links to Commander, by design) plus the
+    # Energy/streak pills. There is no second "logo" element on phone to
+    # point at colony - the desktop sidebar's is the only one that exists.
+    with open("habitual/templates/partials/nav/phone_hud.html") as f:
+        source = f.read()
+    assert "logo-mark" not in source
+    assert "habitual" not in source.lower()  # no wordmark text either
+
+
+def test_habits_nav_item_still_goes_to_dashboard_not_colony(client, db):
+    # Regression guard: the logo means "home" (colony) now, but the
+    # separate "HABITS" nav item must keep meaning "the habit list"
+    # (/dashboard) - these are two different destinations, on purpose.
+    import re
+
+    _login(client, db)
+    html = client.get("/colony").get_data(as_text=True)
+
+    assert re.search(r'<a\s+href="/dashboard"[^>]*>\s*<svg.*?</svg>\s*HABITS', html, re.S) is not None
