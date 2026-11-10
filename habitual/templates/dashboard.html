@@ -1,5 +1,5 @@
 {% extends "app_base.html" %}
-{% from "_macros.html" import spinner, field_error %}
+{% from "_macros.html" import spinner, field_error, log_out_button %}
 
 {% block title %}Habits · Habitual{% endblock %}
 
@@ -30,6 +30,7 @@
       <button type="button" @click="filter = 'solo'" :class="filter === 'solo' ? 'bg-bone text-void border-bone' : 'border-border text-text-muted hover:border-accent'" class="h-[34px] border px-3 font-display text-[11px] uppercase transition-colors">Solo</button>
       <button type="button" @click="filter = 'fleet'" :class="filter === 'fleet' ? 'bg-bone text-void border-bone' : 'border-border text-text-muted hover:border-accent'" class="h-[34px] border px-3 font-display text-[11px] uppercase transition-colors">Fleet</button>
       <button type="button" @click="filter = 'ended'" :class="filter === 'ended' ? 'bg-bone text-void border-bone' : 'border-border text-text-muted hover:border-accent'" class="h-[34px] border px-3 font-display text-[11px] uppercase transition-colors">Ended</button>
+      {{ log_out_button() }}
     </div>
   </header>
 

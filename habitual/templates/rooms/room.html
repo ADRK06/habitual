@@ -1,5 +1,5 @@
 {% extends "app_base.html" %}
-{% from "_macros.html" import spinner %}
+{% from "_macros.html" import spinner, log_out_button %}
 
 {% block title %}{{ room.title }} · Habitual{% endblock %}
 
@@ -130,9 +130,12 @@
       </div>
     </div>
 
-    <button type="button" @click="leaveOpen = true" class="shrink-0 border border-danger/50 px-4 py-2 font-display text-xs uppercase tracking-wide text-text transition hover:bg-danger/15">
-      Leave Fleet
-    </button>
+    <div class="flex shrink-0 items-center gap-2">
+      <button type="button" @click="leaveOpen = true" class="border border-danger/50 px-4 py-2 font-display text-xs uppercase tracking-wide text-text transition hover:bg-danger/15">
+        Leave Fleet
+      </button>
+      {{ log_out_button() }}
+    </div>
   </header>
 
   {% if not viewer_ended %}

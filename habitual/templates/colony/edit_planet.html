@@ -1,5 +1,5 @@
 {% extends "app_base.html" %}
-{% from "_macros.html" import spinner %}
+{% from "_macros.html" import spinner, log_out_button %}
 
 {% block title %}{{ 'Customize your planet' if onboarding else 'Edit planet' }} · Habitual{% endblock %}
 
@@ -64,15 +64,18 @@
   <p class="mt-2 font-display text-[11px] uppercase tracking-wide text-text-muted">Step 2 of 3 · Planet</p>
   <h1 class="mt-1 font-display text-2xl uppercase tracking-wide text-text">Customize your planet</h1>
   {% else %}
-  <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-    <a href="{{ url_for('colony.colony_home') }}" class="inline-flex items-center gap-1 font-display text-xs uppercase tracking-wide text-text-muted transition-colors hover:text-accent">
-      ← Back to colony
-    </a>
-    {# Addition: the only way back to Commander from here was the nav -
-       easy to miss once you're deep in the planet editor. #}
-    <a href="{{ url_for('avatar.commander_locker') }}" class="inline-flex items-center gap-1 font-display text-xs uppercase tracking-wide text-text-muted transition-colors hover:text-accent">
-      Edit commander →
-    </a>
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+      <a href="{{ url_for('colony.colony_home') }}" class="inline-flex items-center gap-1 font-display text-xs uppercase tracking-wide text-text-muted transition-colors hover:text-accent">
+        ← Back to colony
+      </a>
+      {# Addition: the only way back to Commander from here was the nav -
+         easy to miss once you're deep in the planet editor. #}
+      <a href="{{ url_for('avatar.commander_locker') }}" class="inline-flex items-center gap-1 font-display text-xs uppercase tracking-wide text-text-muted transition-colors hover:text-accent">
+        Edit commander →
+      </a>
+    </div>
+    {{ log_out_button() }}
   </div>
   <h1 class="mt-4 font-display text-2xl uppercase tracking-wide text-text">Edit planet</h1>
   {% endif %}

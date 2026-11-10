@@ -14,6 +14,35 @@
 </span>
 {% endmacro %}
 
+{# The one Log out control on desktop - the rightmost item in every app_
+   base.html page's own header row (owner feedback: the old sidebar
+   placement meant scrolling to the bottom of the page to find it). One
+   macro, called from each page's header at the right spot, rather than
+   a single element in app_base.html itself - every page's header has a
+   genuinely different layout (title + buttons, a back-link, a room's
+   emoji/title block...), so there's no one DOM position that's "after
+   the existing buttons" on all of them at once; this keeps the actual
+   button markup/styling in exactly one place regardless.
+   Deliberately quiet, never competing with a page's real amber primary
+   action: Dust text at rest, Rust (danger token) text+border on hover -
+   same 1px Bulkhead border (border-border) and square corners every
+   other header button already uses, just without the amber hover those
+   get. Hidden below lg - phone reaches logout from the Commander locker
+   page instead (top bar has no room for a persistent control, and
+   there's no drawer/menu to put one in). #}
+{% macro log_out_button() %}
+<form method="post" action="{{ url_for('auth.logout') }}" class="hidden lg:block">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button
+    type="submit"
+    class="relative flex h-11 items-center border border-border px-4 font-display text-xs uppercase tracking-wide text-dust transition-colors hover:border-danger hover:text-danger disabled:cursor-not-allowed disabled:opacity-60"
+  >
+    <span class="btn-label">Log out</span>
+    {{ spinner(size='3') }}
+  </button>
+</form>
+{% endmacro %}
+
 {# Small "ⓘ" info affordance next to a stat label - native title attribute
    (same pattern already used on the freeze/delete buttons elsewhere), so it
    needs no JS and stays keyboard/screen-reader reachable via a real,

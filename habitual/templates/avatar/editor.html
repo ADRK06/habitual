@@ -1,5 +1,5 @@
 {% extends "app_base.html" %}
-{% from "_macros.html" import spinner %}
+{% from "_macros.html" import spinner, log_out_button %}
 
 {% block title %}{{ 'Create your commander' if onboarding else 'Commander' }} · Habitual{% endblock %}
 
@@ -76,10 +76,19 @@
   <h1 class="mt-1 font-display text-2xl uppercase tracking-wide text-text">Create your commander</h1>
   <p class="mt-1 font-body text-sm text-text-muted">Your class is set later by the habits you do most.</p>
   {% else %}
-  <h1 class="font-display text-2xl uppercase tracking-wide text-text">Commander</h1>
-  <p class="mt-1 font-body text-sm text-text-muted">
-    {{ rank }}{% if commander_class %} · {{ commander_class }} class{% endif %}
-  </p>
+  <div class="flex flex-wrap items-start justify-between gap-4">
+    <div>
+      <h1 class="font-display text-2xl uppercase tracking-wide text-text">Commander</h1>
+      <p class="mt-1 font-body text-sm text-text-muted">
+        {{ rank }}{% if commander_class %} · {{ commander_class }} class{% endif %}
+      </p>
+    </div>
+    {# The shared header Log out control, same as every other app_base.html
+       page - desktop only (the macro itself is `hidden lg:block`). Phone
+       keeps the text-link version below instead (`lg:hidden` on that form
+       now, so desktop never shows both at once). #}
+    {{ log_out_button() }}
+  </div>
   <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
     {# Addition: "Commander" now owns this nav slot (was auth.account_
        security) - keep password/email/delete-account settings
@@ -93,12 +102,11 @@
     <a href="{{ url_for('colony.edit_planet') }}" class="font-body text-xs text-text-muted underline hover:text-text">
       Edit planet
     </a>
-    {# Addition: there was no Log out control reachable on phone at all
-       (the top bar is too tight for one, and there's no phone drawer/
-       menu) - this page is the one place phone already surfaces
-       account-level links, so it's the natural home for this one too.
-       Plain form, not a link - logout is a POST. #}
-    <form method="post" action="{{ url_for('auth.logout') }}">
+    {# Phone-only now - the top bar has no room for a persistent Log out
+       control and there's no drawer/menu to put one in, so this page
+       stays the one place phone can reach it. Desktop uses the shared
+       header button above instead (lg:hidden here avoids showing both). #}
+    <form method="post" action="{{ url_for('auth.logout') }}" class="lg:hidden">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button type="submit" class="relative font-body text-xs text-text-muted underline hover:text-text disabled:cursor-not-allowed disabled:opacity-60">
         <span class="btn-label">Log out</span>

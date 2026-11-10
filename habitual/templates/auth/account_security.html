@@ -1,18 +1,21 @@
 {% extends "app_base.html" %}
-{% from "_macros.html" import spinner, field_error %}
+{% from "_macros.html" import spinner, field_error, log_out_button %}
 
 {% block title %}Account security · Habitual{% endblock %}
 
 {% block app_content %}
 <div class="mx-auto max-w-lg py-10">
-  {# "Back to colony" - this page is only ever reached from the Commander
-     locker's own "Account security" link (Phase 4b), never from the habit
-     list, so this is a generic "leave settings" link, not a "back to where
-     I came from" one - home means colony.colony_home since Phase 4a, same
-     as every logo link (habitual/__init__.py's home() route). #}
-  <a href="{{ url_for('colony.colony_home') }}" class="inline-flex items-center gap-1 font-display text-xs uppercase tracking-wide text-text-muted transition-colors hover:text-accent">
-    ← Back to colony
-  </a>
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    {# "Back to colony" - this page is only ever reached from the Commander
+       locker's own "Account security" link (Phase 4b), never from the habit
+       list, so this is a generic "leave settings" link, not a "back to where
+       I came from" one - home means colony.colony_home since Phase 4a, same
+       as every logo link (habitual/__init__.py's home() route). #}
+    <a href="{{ url_for('colony.colony_home') }}" class="inline-flex items-center gap-1 font-display text-xs uppercase tracking-wide text-text-muted transition-colors hover:text-accent">
+      ← Back to colony
+    </a>
+    {{ log_out_button() }}
+  </div>
   <h1 class="mt-4 font-display text-2xl uppercase tracking-wide text-text">Account security</h1>
 
   <section class="mt-8 border border-border bg-surface p-6">

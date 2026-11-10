@@ -1,4 +1,5 @@
 {% extends "app_base.html" %}
+{% from "_macros.html" import log_out_button %}
 
 {% block title %}{{ habit.title }} · Habitual{% endblock %}
 
@@ -8,8 +9,8 @@
     <a href="{{ back_url }}" class="inline-flex items-center gap-1 font-display text-xs uppercase tracking-wide text-text-muted transition-colors hover:text-accent">
       ← Back{{ " to room" if habit.room_id else " to dashboard" }}
     </a>
-    {% if not habit.room_id %}
     <div class="flex items-center gap-2">
+    {% if not habit.room_id %}
     <div x-data="{
       editOpen: false,
       frequencyType: {{ (frequency_form.frequency_type.data or 'daily')|tojson|forceescape }},
@@ -178,8 +179,9 @@
         </div>
       </div>
     </div>
-    </div>
     {% endif %}
+    {{ log_out_button() }}
+    </div>
   </div>
 
   <div class="mt-6">

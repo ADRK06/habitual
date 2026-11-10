@@ -281,36 +281,93 @@ def test_habits_nav_item_still_goes_to_dashboard_not_colony(client, db):
 
 # -- Log out - owner report: no visible Log out button anywhere ------------
 # (habitual.auth.logout already existed, POST-only, correct - it was just
-# never linked anywhere except two now-redundant buttons on /dashboard
-# specifically, which isn't even "home" any more. Desktop: moved to the
-# persistent sidebar, below the nav list. Phone (no room in the top bar,
-# no drawer/menu exists to put it in instead): the Commander locker page,
-# next to the Account security link that's already there.)
+# never linked anywhere. Round 1 moved it to the bottom of the persistent
+# sidebar; round 2 feedback: that meant scrolling to the bottom of the
+# page to find it. Now: the rightmost item in each page's OWN header row
+# (habitual.templates._macros.log_out_button, one macro, called from
+# every app_base.html page's header at the right spot - there's no single
+# shared DOM position that's "after the existing buttons" on all of them
+# at once, since every page's header layout genuinely differs), desktop
+# only. Phone (top bar has no room, no drawer/menu exists) still reaches
+# it from the Commander locker page only, unchanged from round 1.)
 
 
-def test_sidebar_has_a_log_out_form_posting_to_the_logout_route(client, db):
+def _has_logout_form(html):
+    return '<form method="post" action="/logout"' in html and 'name="csrf_token"' in html
+
+
+def test_sidebar_no_longer_has_a_log_out_control(client, db):
+    # Round 2 cleanup: exactly one control on desktop now (the header
+    # one), not two.
+    with open("habitual/templates/partials/nav/sidebar.html") as f:
+        source = f.read()
+    assert "/logout" not in source
+    assert "Log out" not in source
+
+
+def test_header_log_out_button_renders_on_colony_home(client, db):
     _login(client, db)
     html = client.get("/colony").get_data(as_text=True)
-
-    assert f'<form method="post" action="{"/logout"}"' in html
-    assert "Log out" in html
+    assert _has_logout_form(html)
 
 
-def test_commander_locker_has_a_log_out_form_too(client, db):
-    # The one place phone can reach it (see section comment above).
+def test_header_log_out_button_renders_on_dashboard(client, db):
     _login(client, db)
+    html = client.get("/dashboard").get_data(as_text=True)
+    assert _has_logout_form(html)
 
+
+def test_header_log_out_button_renders_on_fleet_list(client, db):
+    _login(client, db)
+    html = client.get("/rooms").get_data(as_text=True)
+    assert _has_logout_form(html)
+
+
+def test_header_log_out_button_renders_on_room_detail(client, db):
+    user = _login(client, db)
+    room = _create_room(db, user)
+    html = client.get(f"/rooms/{room.id}").get_data(as_text=True)
+    assert _has_logout_form(html)
+
+
+def test_header_log_out_button_renders_on_habit_detail(client, db):
+    user = _login(client, db)
+    habit = _create_habit(db, user)
+    html = client.get(f"/habits/{habit.id}").get_data(as_text=True)
+    assert _has_logout_form(html)
+
+
+def test_header_log_out_button_renders_on_account_security(client, db):
+    _login(client, db)
+    html = client.get("/account/security").get_data(as_text=True)
+    assert _has_logout_form(html)
+
+
+def test_header_log_out_button_renders_on_edit_planet(client, db):
+    _login(client, db)
+    html = client.get("/colony/edit").get_data(as_text=True)
+    assert _has_logout_form(html)
+
+
+def test_commander_locker_has_both_a_desktop_header_button_and_a_phone_only_one(client, db):
+    # The one page with two forms on purpose: a desktop header button
+    # (the shared macro, hidden below lg) and the original phone-only
+    # text-link form from round 1 (lg:hidden now, so desktop never shows
+    # both at once) - see avatar/editor.html's own comments.
+    _login(client, db)
     html = client.get("/commander").get_data(as_text=True)
 
-    assert f'<form method="post" action="{"/logout"}"' in html
-    assert "Log out" in html
+    assert html.count('action="/logout"') == 2
+    assert html.count('name="csrf_token"') >= 2
 
 
-def test_dashboard_no_longer_has_its_own_duplicate_log_out_buttons(client, db):
-    # The two dashboard-local forms are gone now that the sidebar/
-    # Commander ones are the canonical, always-reachable ones - confirms
-    # the cleanup, not just the addition.
+def test_dashboard_header_log_out_sits_after_the_filter_tabs(client, db):
+    # "goes after them without crowding or wrapping" - same flex row,
+    # last child, not a separately-positioned element that could overlap
+    # the tabs.
     _login(client, db)
     html = client.get("/dashboard").get_data(as_text=True)
 
-    assert html.count('action="/logout"') == 1  # the persistent sidebar's, included on every page
+    tabs_idx = html.index(">Ended<")
+    logout_idx = html.index('action="/logout"')
+    assert tabs_idx < logout_idx
