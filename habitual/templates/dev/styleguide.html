@@ -306,6 +306,47 @@
   </section>
   {% endif %}
 
+  {# PWA icons (Phase 9) - review before manifest.webmanifest references them #}
+  {% if pwa_icons %}
+  <section class="flex flex-col gap-4">
+    <div class="flex flex-col gap-2">
+      <h2 class="font-display text-xs tracking-widest text-text-muted">PWA ICONS</h2>
+      <p class="font-body text-sm text-text-muted max-w-2xl">
+        Built by <code class="font-mono">scripts/make_sprites.py icons</code> from
+        <code class="font-mono">planet_render_rust_clean.png</code> - nearest-neighbour upscale only, centered
+        on the same void colour the source already bakes in. Shown at real size (not x4 - these are already
+        192/512px). Pending approval before <code class="font-mono">manifest.webmanifest</code> wires them in.
+      </p>
+    </div>
+    <div class="flex flex-wrap items-start gap-6">
+      {% for icon in pwa_icons %}
+      <figure class="flex flex-col items-center gap-2 p-4 bg-surface border border-border">
+        <img
+          src="{{ url_for('static', filename=icon.filename) }}"
+          alt="{{ icon.label }}"
+          style="image-rendering: pixelated; width: {{ icon.width }}px; height: {{ icon.height }}px;"
+        >
+        <figcaption class="font-body text-xs text-text-muted text-center">
+          {{ icon.filename|replace('art/', '') }}<br>{{ icon.label }}
+        </figcaption>
+      </figure>
+      {% if "maskable" in icon.filename %}
+      <figure class="flex flex-col items-center gap-2 p-4 bg-surface border border-border">
+        <div class="overflow-hidden rounded-full" style="width: {{ icon.width }}px; height: {{ icon.height }}px;">
+          <img
+            src="{{ url_for('static', filename=icon.filename) }}"
+            alt="{{ icon.label }}, circle-cropped"
+            style="image-rendering: pixelated; width: {{ icon.width }}px; height: {{ icon.height }}px;"
+          >
+        </div>
+        <figcaption class="font-body text-xs text-text-muted text-center">circle-cropped preview<br>(worst-case OS mask)</figcaption>
+      </figure>
+      {% endif %}
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
   {# Sprites (Colonies Phase 2 - sprite pipeline) #}
   {% if sprite_groups %}
   {% macro sprite_card(sprite) %}

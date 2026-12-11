@@ -1,3 +1,6 @@
+import mimetypes
+import os
+
 from flask import Flask, redirect, render_template, request, url_for
 from flask_login import LoginManager, current_user
 from flask_migrate import Migrate
@@ -11,6 +14,12 @@ db = SQLAlchemy()
 migrate = Migrate()
 login_manager = LoginManager()
 csrf = CSRFProtect()
+
+# Not every platform's mimetypes database already knows this extension -
+# registering it explicitly means /manifest.webmanifest always gets served
+# with the right content type regardless of environment, instead of relying
+# on whatever happens to be installed.
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 
 def create_app(config_class=Config):
@@ -80,6 +89,30 @@ def create_app(config_class=Config):
             return redirect(url_for("colony.colony_home"))
         return render_template("landing.html")
 
+    @app.get("/sw.js")
+    def service_worker():
+        # Must be served from the site root, not /static/js/, so its
+        # default scope covers the whole app ("/") without also needing a
+        # Service-Worker-Allowed response header. Rendered as a template
+        # (not a plain static file) only so CACHE_VERSION can be baked in -
+        # VERCEL_GIT_COMMIT_SHA is set automatically by Vercel on every
+        # deploy, so the cache name changes, and the old one gets swept on
+        # "activate", with zero new env var/config to maintain. "dev" is
+        # only ever seen locally, where there's no deploy to key off of.
+        response = app.make_response(
+            render_template("sw.js", cache_version=os.environ.get("VERCEL_GIT_COMMIT_SHA", "dev"))
+        )
+        response.mimetype = "application/javascript"
+        # Deliberately no-cache, not no-store: the browser must always
+        # revalidate with the server before using its own copy, so a new
+        # deploy's worker (and its new CACHE_VERSION) is picked up on the
+        # very next load instead of being stuck on a stale cached worker -
+        # but no-store would also strip this from the disable_bfcache
+        # hook's exemption list in spirit, since no-store already implies
+        # "never cache", which isn't what this route wants to say.
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
     @app.after_request
     def disable_bfcache_for_authenticated_pages(response):
         # Chrome's back-forward cache restores a page's exact rendered DOM
@@ -94,9 +127,13 @@ def create_app(config_class=Config):
         # Global, like inject_avatar_layers above, not threaded per-route -
         # a per-route header is exactly the kind of thing that's easy to
         # miss on a new page (same lesson nav_balance/nav_streak taught).
-        # Skips static files - those aren't sensitive and losing the
-        # browser's own cache for them would be pure waste.
-        if current_user.is_authenticated and request.endpoint != "static":
+        # Skips static files (css/fonts/art/manifest.webmanifest, all
+        # served via the "static" endpoint) and /sw.js itself - none of
+        # those are sensitive, and no-store would both waste the browser's
+        # own cache for them and stomp the service worker route's own
+        # deliberate no-cache header (see service_worker above) with a
+        # stricter one it didn't ask for.
+        if current_user.is_authenticated and request.endpoint not in ("static", "service_worker"):
             response.headers["Cache-Control"] = "no-store"
         return response
 

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Offline · Habitual</title>
+  <!--
+    The service worker's navigation fallback (see habitual/templates/sw.js)
+    serves this file verbatim when the network is unreachable. It is
+    precached at "install" time, before any other asset, so it must never
+    depend on app.css or the self-hosted webfonts actually being cached
+    yet - everything needed to render it correctly is inlined here.
+  -->
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+      padding-top: max(1.5rem, env(safe-area-inset-top));
+      padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+      background: #0c0f14;
+      color: #ece6d8;
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      text-align: center;
+    }
+    .card {
+      max-width: 22rem;
+      border: 1px solid #2a3140;
+      padding: 2rem 1.5rem;
+    }
+    h1 {
+      margin: 0 0 0.5rem;
+      font-size: 0.75rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #ffb238;
+    }
+    p {
+      margin: 0;
+      font-size: 0.9rem;
+      color: #9a9384;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Habitual</h1>
+    <p>You're offline, reconnect to continue.</p>
+  </div>
+</body>
+</html>

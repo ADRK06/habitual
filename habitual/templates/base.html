@@ -2,12 +2,30 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {# viewport-fit=cover lets the page draw edge-to-edge in standalone PWA
+     mode (behind the notch/status bar/home indicator) instead of the
+     browser reserving that area itself - without it, env(safe-area-
+     inset-*) below always resolves to 0 and the safe-area padding in
+     phone_nav.html/phone_hud.html/app_base.html is a no-op. No effect on
+     a normal browser tab. #}
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <meta name="description" content="{% block meta_description %}Play your habits. Build habits that actually stick with Habitual.{% endblock %}">
   <title>{% block title %}Habitual{% endblock %}</title>
 
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}">
+
+  {# PWA (Phase 9) - installable on a phone home screen. See
+     habitual/static/manifest.webmanifest, habitual/templates/sw.js
+     (served at /sw.js by habitual.service_worker) and
+     habitual/static/art/pwa_icon_*.png (built by scripts/make_sprites.py
+     icons, approved at /dev/styleguide before being wired in here). #}
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
+  <meta name="theme-color" content="#0C0F14">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='art/pwa_icon_192.png') }}">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Habitual">
 
   {# Fonts are self-hosted - see scripts/get-fonts.sh and the @font-face
      rules in tailwind/input.css - no Google Fonts <link> needed. #}
@@ -29,6 +47,15 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.5.1/chart.umd.min.js"></script>
 
   <script>
+    // Registered on every page (not just the Commander install hint) so a
+    // visit from any entry point starts caching static assets - "load"
+    // keeps this off the critical rendering path entirely.
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("/sw.js");
+      });
+    }
+
     window.prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     document.addEventListener("htmx:configRequest", (event) => {

@@ -1077,6 +1077,33 @@
     "new": false
   },
   {
+    "name": "pwa_icon_192",
+    "source_id": null,
+    "category": "pwa_icon",
+    "used_in": [],
+    "new": true,
+    "phase": 9,
+    "notes": "PWA manifest icon, upscaled from planet_render_rust_clean.png - pending /dev/styleguide approval"
+  },
+  {
+    "name": "pwa_icon_512",
+    "source_id": null,
+    "category": "pwa_icon",
+    "used_in": [],
+    "new": true,
+    "phase": 9,
+    "notes": "PWA manifest icon, upscaled from planet_render_rust_clean.png - pending /dev/styleguide approval"
+  },
+  {
+    "name": "pwa_icon_maskable_512",
+    "source_id": null,
+    "category": "pwa_icon",
+    "used_in": [],
+    "new": true,
+    "phase": 9,
+    "notes": "PWA manifest icon, upscaled from planet_render_rust_clean.png - pending /dev/styleguide approval"
+  },
+  {
     "name": "scene_colony_home",
     "source_id": "11daf5aa9d7ea8282bb0028766db8332",
     "category": "scene",

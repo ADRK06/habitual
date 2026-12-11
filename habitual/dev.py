@@ -69,7 +69,12 @@ def _sprite_groups() -> tuple[list[dict], list[dict]]:
     """Every sprite from manifest.json, grouped by category, plus a
     separate flat list of the new (Phase 2b) ones for a dedicated review
     section. Each sprite carries its own natural pixel size so the template
-    can render it at that exact size x4 - never stretched or squeezed."""
+    can render it at that exact size x4 - never stretched or squeezed.
+
+    Category "pwa_icon" is deliberately excluded from both: those are
+    192/512px manifest icons with their own dedicated, real-size PWA
+    ICONS section (_pwa_icon_previews below) - at this grid's fixed x4
+    scale they'd render as huge slivers that run off the page."""
     if not MANIFEST_PATH.exists():
         return [], []
 
@@ -78,6 +83,8 @@ def _sprite_groups() -> tuple[list[dict], list[dict]]:
     new_sprites: list[dict] = []
 
     for entry in sorted(manifest, key=lambda e: e["name"]):
+        if entry["category"] == "pwa_icon":
+            continue
         size = _png_size(ART_DIR / f"{entry['name']}.png")
         if size is None:
             continue
@@ -179,6 +186,27 @@ def _planet_previews() -> list[dict]:
     return previews
 
 
+PWA_ICON_FILES = [
+    ("pwa_icon_192.png", "192x192 · any"),
+    ("pwa_icon_512.png", "512x512 · any"),
+    ("pwa_icon_maskable_512.png", "512x512 · maskable"),
+]
+
+
+def _pwa_icon_previews() -> list[dict]:
+    """The three PWA manifest icons (Phase 9), built by scripts/make_
+    sprites.py's `icons` command from planet_render_rust_clean.png - shown
+    here at their real size (not x4, like the small sprite grid below -
+    these are already 192/512px) for approval before manifest.webmanifest
+    references them."""
+    icons = []
+    for filename, label in PWA_ICON_FILES:
+        size = _png_size(ART_DIR / filename)
+        if size is not None:
+            icons.append({"label": label, "filename": f"art/{filename}", "width": size[0], "height": size[1]})
+    return icons
+
+
 def _planet_variant_comparison() -> list[dict]:
     """Each starter world's original render next to its clean (antenna/
     debris erased) variant, for a side-by-side approval call - see
@@ -214,6 +242,7 @@ def styleguide():
     planet_building_rows = _planet_building_rows()
     planet_previews = _planet_previews()
     planet_variants = _planet_variant_comparison()
+    pwa_icons = _pwa_icon_previews()
     return render_template(
         "dev/styleguide.html",
         sprite_groups=sprite_groups,
@@ -223,5 +252,6 @@ def styleguide():
         sheet_size=sheet_size,
         planet_building_rows=planet_building_rows,
         planet_previews=planet_previews,
+        pwa_icons=pwa_icons,
         **nav_context,
     )

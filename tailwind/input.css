@@ -176,6 +176,36 @@
   .htmx-request.htmx-indicator-text {
     display: inline;
   }
+
+  /* Safe-area padding (Phase 9 PWA) for the phone top HUD and bottom tab
+     bar - env() resolves to 0 without <meta viewport-fit=cover> (set in
+     base.html) or on a device with no notch/home-indicator, so these are
+     a no-op everywhere except a real standalone install that needs them.
+     @layer components always loses to a matched utility class regardless
+     of selector specificity (Tailwind's cascade layer order, same as
+     .input vs :focus-visible above) - .pb-phone-nav only has to beat the
+     bare pb-16 it replaces, so lg:pb-0 still wins at the desktop
+     breakpoint exactly as it did before. */
+  .pt-phone-hud {
+    padding-top: max(1rem, env(safe-area-inset-top));
+  }
+  .pb-phone-nav {
+    padding-bottom: calc(4rem + env(safe-area-inset-bottom));
+  }
+  .pb-phone-tabbar {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+/* Standalone-only: the pull-to-refresh/rubber-band bounce reads as a bug
+   in an app that's meant to feel installed, but is normal, expected tab
+   behaviour in a regular browser tab - scoped to display-mode: standalone
+   so only the installed app loses it. */
+@media (display-mode: standalone) {
+  html,
+  body {
+    overscroll-behavior-y: contain;
+  }
 }
 
 /* Respect prefers-reduced-motion everywhere, including transitions GSAP/Alpine add via classes */

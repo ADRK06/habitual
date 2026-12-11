@@ -8,6 +8,7 @@ Usage:
     python scripts/make_sprites.py manifest-update  # stamp manifest.json with new=true/false
     python scripts/make_sprites.py sheet         # build _sheet.png, an export-only contact sheet
     python scripts/make_sprites.py composites    # build the per-building composite test PNGs
+    python scripts/make_sprites.py icons         # build the PWA manifest icons (192/512/maskable-512)
 
 This script only ever touches docs/reference/colonies/art/ (read) and
 habitual/static/art/ (write). It never edits templates - wiring sprites into
@@ -1344,6 +1345,66 @@ def build_planet_previews() -> None:
         base.save(COMPOSITES_DIR / f"planet_preview_{world}_with_moon.png")
 
 
+# (output name, final square canvas size, integer upscale factor applied
+# to the 48x48 source before centering). Maskable gets a smaller upscale
+# (8x vs the plain 512's 10x) purely for a bigger void margin around the
+# planet - OS launchers crop maskable icons to a circle/squircle and can
+# cut up to ~20% off each edge, so its content needs to sit well inside
+# that safe zone. 192 lands on an exact 4x with no extra canvas padding
+# needed - planet_render_rust_clean.png already bakes in roughly a third
+# of its own 48x48 canvas as void margin around the sphere (bbox 32x33),
+# so every size below already has real breathing room before any of this
+# padding is even added.
+PWA_ICON_SPECS = [
+    ("pwa_icon_192", 192, 4),
+    ("pwa_icon_512", 512, 10),
+    ("pwa_icon_maskable_512", 512, 8),
+]
+
+PWA_ICON_VOID = (0x0C, 0x0F, 0x14, 255)  # --color-void, matches the source sprite's own baked-in background
+
+
+def build_pwa_icons() -> None:
+    """App icons for the PWA manifest (Phase 9). Built from the already-
+    approved planet_render_rust_clean.png rather than new art - nearest-
+    neighbour upscale only, centered on a canvas filled with the exact
+    same void colour the source already uses for its own background, so
+    the seam between "upscaled sprite" and "canvas fill" is invisible."""
+    from PIL import Image
+
+    source = Image.open(DEST_DIR / "planet_render_rust_clean.png").convert("RGBA")
+    for name, canvas_size, scale in PWA_ICON_SPECS:
+        upscaled = source.resize((source.width * scale, source.height * scale), Image.NEAREST)
+        canvas = Image.new("RGBA", (canvas_size, canvas_size), PWA_ICON_VOID)
+        offset = (canvas_size - upscaled.width) // 2
+        canvas.paste(upscaled, (offset, offset))
+        canvas.save(DEST_DIR / f"{name}.png")
+
+
+def update_manifest_with_pwa_icons() -> None:
+    """Same idempotent replace-by-name pattern as update_manifest_with_new_
+    sprites, scoped to just the pwa_icon_* names - drop any existing entry
+    for them, then re-add one per file build_pwa_icons actually wrote."""
+    manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    manifest = [entry for entry in manifest if not entry["name"].startswith("pwa_icon_")]
+    for name, _canvas_size, _scale in PWA_ICON_SPECS:
+        if not (DEST_DIR / f"{name}.png").exists():
+            continue
+        manifest.append(
+            {
+                "name": name,
+                "source_id": None,
+                "category": "pwa_icon",
+                "used_in": [],
+                "new": True,
+                "phase": 9,
+                "notes": "PWA manifest icon, upscaled from planet_render_rust_clean.png - pending /dev/styleguide approval",
+            }
+        )
+    manifest.sort(key=lambda e: e["name"])
+    MANIFEST_PATH.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+
 if __name__ == "__main__":
     command = sys.argv[1] if len(sys.argv) > 1 else "import"
     if command == "import":
@@ -1365,9 +1426,13 @@ if __name__ == "__main__":
     elif command == "composites":
         build_composites()
         print(f"Wrote composite test PNGs into {COMPOSITES_DIR}")
+    elif command == "icons":
+        build_pwa_icons()
+        update_manifest_with_pwa_icons()
+        print(f"Wrote {len(PWA_ICON_SPECS)} PWA icon PNGs into {DEST_DIR} and updated {MANIFEST_PATH}")
     elif command == "audit":
         print_audit()
     else:
         raise SystemExit(
-            f"Unknown command: {command!r} (expected import/audit/draw/manifest-update/sheet/composites)"
+            f"Unknown command: {command!r} (expected import/audit/draw/manifest-update/sheet/composites/icons)"
         )

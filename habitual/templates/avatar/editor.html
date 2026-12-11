@@ -66,6 +66,99 @@
     },
   }'
 >
+  {#
+    PWA install hint (Phase 9) - phone width only, Commander being the one
+    page phone already treats as its "account-ish" catch-all (it's where
+    Log out and Account security live - see the Log out comment below).
+    Android/Chrome: hidden until `beforeinstallprompt` actually fires,
+    then shows an INSTALL APP button that calls the deferred prompt.
+    iOS Safari has no such event - that branch just shows the one-line
+    Share-sheet hint instead. Dismissible either way, remembered in
+    localStorage (wrapped in try/catch - private browsing/storage-blocked
+    just means it re-shows next visit instead of erroring). x-cloak avoids
+    a flash of the undismissed copy before Alpine's init() runs.
+  #}
+  <div
+    x-data="{
+      show: false,
+      isIOS: false,
+      message: '',
+      deferredPrompt: null,
+      dismissed() {
+        try {
+          return localStorage.getItem('habitual_pwa_install_dismissed') === '1';
+        } catch (err) {
+          return false;
+        }
+      },
+      setDismissed() {
+        try {
+          localStorage.setItem('habitual_pwa_install_dismissed', '1');
+        } catch (err) {
+          // Can't persist - the banner still hides for this page view below.
+        }
+      },
+      init() {
+        const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        if (standalone || this.dismissed()) return;
+        this.isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+        if (this.isIOS) {
+          this.message = 'Tap Share, then Add to Home Screen to install Habitual.';
+          this.show = true;
+        } else {
+          window.addEventListener('beforeinstallprompt', (event) => {
+            event.preventDefault();
+            this.deferredPrompt = event;
+            this.message = 'Install Habitual for quick access from your home screen.';
+            this.show = true;
+          });
+        }
+        window.addEventListener('appinstalled', () => {
+          this.show = false;
+          this.setDismissed();
+        });
+      },
+      async install() {
+        if (!this.deferredPrompt) return;
+        const prompt = this.deferredPrompt;
+        this.deferredPrompt = null;
+        this.show = false;
+        await prompt.prompt();
+      },
+      dismiss() {
+        this.show = false;
+        this.setDismissed();
+      },
+    }"
+    x-show="show"
+    x-cloak
+    data-pwa-install-banner
+    class="lg:hidden mb-4 flex items-center justify-between gap-3 border border-border bg-surface px-4 py-3"
+  >
+    <span class="font-body text-xs text-text" x-text="message" data-pwa-install-text></span>
+    <div class="flex items-center gap-2 shrink-0">
+      <button
+        type="button"
+        x-show="!isIOS"
+        x-cloak
+        @click="install()"
+        data-pwa-install-action
+        class="h-9 px-3 border border-border font-display text-[11px] uppercase tracking-wide text-text transition hover:border-accent"
+      >
+        Install app
+      </button>
+      <button
+        type="button"
+        @click="dismiss()"
+        aria-label="Dismiss install hint"
+        data-pwa-install-dismiss
+        class="font-body text-xs text-text-muted hover:text-text"
+      >
+        &times;
+      </button>
+    </div>
+  </div>
+
   {% if onboarding %}
   <div class="flex gap-1.5 pb-3">
     <div class="h-1 flex-1 bg-accent"></div>

@@ -14,6 +14,14 @@
   - PhoneNav never has Shop or Commander tabs at all (label_phone is
     None for both in _items.html) - those are reached from PhoneHud
     instead, matching the mock exactly.
+  - the outer <nav> carries the safe-area bottom padding (Phase 9 PWA),
+    not the h-16 grid itself - height includes padding under Tailwind's
+    border-box preflight, so padding there would shrink the tap targets
+    instead of growing the bar. bg-void/border-t live on the outer
+    element too, so the bar's background still reaches the true bottom
+    edge in a standalone install with a home-indicator inset, instead of
+    leaving a gap of page background showing through underneath it.
+    app_base.html's .pb-phone-nav reserves the exact same total height.
   Shown only below the lg breakpoint - the sidebar takes over there.
 #}
 {% from "partials/nav/_items.html" import NAV_ITEMS %}
@@ -26,18 +34,22 @@
 {% if ns.items %}
 <nav
   aria-label="Main"
-  class="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 grid border-t border-border bg-void font-display text-dust"
-  style="grid-template-columns: repeat({{ ns.items|length }}, minmax(0, 1fr))"
+  class="lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-void font-display text-dust pb-phone-tabbar"
 >
-  {% for item in ns.items %}
-    {% set is_active = request.endpoint == item.endpoint or request.endpoint in item.also_active %}
-    <a
-      href="{{ url_for(item.endpoint) if item.endpoint else '#' }}"
-      class="flex flex-col items-center justify-center gap-1 no-underline text-[10px] border-t-2 {{ 'text-accent border-accent' if is_active else 'text-dust border-transparent' }}"
-    >
-      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{ item.d }}"></path></svg>
-      {{ item.label_phone }}
-    </a>
-  {% endfor %}
+  <div
+    class="h-16 grid"
+    style="grid-template-columns: repeat({{ ns.items|length }}, minmax(0, 1fr))"
+  >
+    {% for item in ns.items %}
+      {% set is_active = request.endpoint == item.endpoint or request.endpoint in item.also_active %}
+      <a
+        href="{{ url_for(item.endpoint) if item.endpoint else '#' }}"
+        class="flex flex-col items-center justify-center gap-1 no-underline text-[10px] border-t-2 {{ 'text-accent border-accent' if is_active else 'text-dust border-transparent' }}"
+      >
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{ item.d }}"></path></svg>
+        {{ item.label_phone }}
+      </a>
+    {% endfor %}
+  </div>
 </nav>
 {% endif %}

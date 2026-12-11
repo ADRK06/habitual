@@ -72,6 +72,20 @@ def test_styleguide_shows_the_planet_scale_building_section():
         db.drop_all()
 
 
+def test_styleguide_generic_sprite_grid_excludes_pwa_icons():
+    # pwa_icon_* (manifest category "pwa_icon") has its own dedicated,
+    # real-size PWA ICONS section - the generic grid (grouped-by-category
+    # AND the flat "NEW SPRITES" list, both forced to x4) must never also
+    # include them, or a 512px icon renders as a huge sliver running off
+    # the page.
+    from habitual.dev import _sprite_groups
+
+    sprite_groups, new_sprites = _sprite_groups()
+
+    assert not any(s["name"].startswith("pwa_icon") for s in new_sprites)
+    assert not any(s["name"].startswith("pwa_icon") for group in sprite_groups for s in group["sprites"])
+
+
 def test_styleguide_shows_the_phase_4b_world_and_moon_review_items():
     # Phase 4b art, pending approval: Dust/Verdant clean world variants
     # (position-based erase, see scripts/make_sprites.py's
