@@ -187,6 +187,14 @@ def commander_locker():
         )
 
     category_counts = _category_counts_for_class(current_user)
+    # One _header_stats call, reused for both the rank figure and the nav
+    # shell pills below - this used to call _header_stats a second time
+    # via _nav_shell_context (nav_shell_context -> _header_stats), which
+    # re-ran the same point-ledger/freezes/badges queries this page had
+    # already paid for one line above. See nav_shell_context's own
+    # docstring (habitual/habits.py) for the same fix applied to /colony
+    # and /dashboard.
+    header = _header_stats_for(current_user)
     return render_template(
         "avatar/editor.html",
         form=form,
@@ -199,9 +207,9 @@ def commander_locker():
         avatar_file_prefix=AVATAR_FILE_PREFIX,
         avatar_swatches=AVATAR_SWATCHES,
         avatar_layer_order=AVATAR_LAYER_ORDER,
-        rank=game.rank_for_xp(_earned_points_for(current_user)),
+        rank=game.rank_for_xp(header["earned_points"]),
         commander_class=game.class_for_category_counts(category_counts),
-        **_nav_shell_context(current_user),
+        **_nav_context_from_header(current_user, header),
     )
 
 
@@ -216,9 +224,9 @@ def skip_commander_step():
     return redirect(url_for("colony.edit_planet", onboarding=1))
 
 
-def _earned_points_for(user):
+def _header_stats_for(user):
     from habitual.habits import _header_stats  # local import avoids a circular import with habits.py
-    return _header_stats(user)["earned_points"]
+    return _header_stats(user)
 
 
 def _category_counts_for_class(user):
@@ -226,6 +234,20 @@ def _category_counts_for_class(user):
     return _category_checkin_counts(user)
 
 
-def _nav_shell_context(user):
-    from habitual.habits import nav_shell_context  # local import avoids a circular import with habits.py
-    return nav_shell_context(user)
+def _nav_context_from_header(user, header):
+    """nav_shell_context's three pills, built from a `header` the caller
+    already fetched (see nav_shell_context's own docstring in habitual/
+    habits.py) instead of calling that helper, which would re-run
+    _header_stats a second time. Still makes its own _user_habits call -
+    unlike /colony and /dashboard, /commander has no other reason to load
+    the habit list, so there's nothing to reuse there."""
+    from habitual.habits import _best_current_streak, _is_ended_fleet_habit, _user_habits
+    from habitual.utils.time import local_today
+
+    today = local_today(user)
+    habit_rows = [h for h in _user_habits(user) if not _is_ended_fleet_habit(h, user)]
+    return {
+        "nav_balance": header["balance"],
+        "nav_freezes_held": header["freezes_held"],
+        "nav_streak": _best_current_streak(habit_rows, today),
+    }

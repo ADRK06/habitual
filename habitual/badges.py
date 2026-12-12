@@ -144,17 +144,38 @@ def check_and_award(user) -> list[dict]:
     )
 
     newly_earned = sorted(eligible - existing_types, key=BADGE_ORDER.index)
+    if not newly_earned:
+        return []
 
-    newly = []
+    # One commit for every newly-earned badge, not one per badge type -
+    # check_and_award runs on every check-in/freeze-use/page load, and a
+    # multi-badge day (several streak milestones plus crown_collector,
+    # say) used to cost one commit per type for no reason: each commit's
+    # default expire_on_commit forced a fresh users-table reload on the
+    # very next badge_type's INSERT. The UNIQUE(user_id, type) constraint
+    # that made the old per-type retry safe still protects this batch -
+    # a conflict there (a concurrent call already awarded one of these
+    # exact types first; see the module docstring) just means falling
+    # back to that same one-at-a-time path for this one rare call,
+    # trading speed for certainty instead of ever losing it.
     for badge_type in newly_earned:
         db.session.add(Badge(user_id=user.id, type=badge_type, earned_on=today))
-        try:
-            db.session.commit()
-        except IntegrityError:
-            db.session.rollback()
-            continue
-        newly.append({"type": badge_type, **BADGE_CATALOG[badge_type]})
-    return newly
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        newly = []
+        for badge_type in newly_earned:
+            db.session.add(Badge(user_id=user.id, type=badge_type, earned_on=today))
+            try:
+                db.session.commit()
+            except IntegrityError:
+                db.session.rollback()
+                continue
+            newly.append({"type": badge_type, **BADGE_CATALOG[badge_type]})
+        return newly
+
+    return [{"type": badge_type, **BADGE_CATALOG[badge_type]} for badge_type in newly_earned]
 
 
 def badge_rows_for(user) -> list[dict]:

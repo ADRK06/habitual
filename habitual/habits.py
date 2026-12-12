@@ -1073,7 +1073,11 @@ def _colony_live_response(toast=None, celebration=None, badges_earned=None, buil
     if not request.values.get("colony_view"):
         return None
     from habitual import colony  # local import avoids a circular import with colony.py
-    context = {**colony._colony_context(current_user), **nav_shell_context(current_user)}
+    # _colony_context already includes nav_balance/nav_freezes_held/
+    # nav_streak (see its own comment, habitual/colony.py) - merging
+    # nav_shell_context on top used to reload _header_stats/_user_habits
+    # a second time on every check-in made from the colony page itself.
+    context = colony._colony_context(current_user)
     resp = make_response(render_template("partials/colony_panel_response.html", **context))
     trigger = {}
     if toast:
@@ -1339,7 +1343,21 @@ def buy_freeze():
     ))
     db.session.commit()
 
-    context = {**_header_stats(current_user), **nav_shell_context(current_user)}
+    # One _header_stats call (balance/freezes_held just changed, so this
+    # one has to be fresh - the pre-purchase `header` above is now
+    # stale), reused for the nav pills below instead of calling
+    # nav_shell_context on top of it, which would re-run the same
+    # point-ledger/freezes/badges queries a second time. Still needs its
+    # own _user_habits call for nav_streak - this route has no habit list
+    # loaded otherwise.
+    header = _header_stats(current_user)
+    habit_rows = [h for h in _user_habits(current_user) if not _is_ended_fleet_habit(h, current_user)]
+    context = {
+        **header,
+        "nav_balance": header["balance"],
+        "nav_freezes_held": header["freezes_held"],
+        "nav_streak": _best_current_streak(habit_rows, local_today(current_user)),
+    }
     resp = make_response(render_template("partials/buy_freeze_response.html", **context))
     resp.headers["HX-Trigger"] = json.dumps(
         {"toast": {"message": "Freeze purchased 🧊", "type": "success"}}

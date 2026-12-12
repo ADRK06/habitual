@@ -392,6 +392,52 @@ def _crown_candidates(room, members, date_d, habits_by_user=None):
     return candidates
 
 
+#  A D-day backlog used to cost D commits, each of which (SQLAlchemy's
+# default expire_on_commit) expired every object the loop was holding -
+# room, members, and every habit/checkin in habits_by_user - so the NEXT
+# date's _date_closed/_crown_candidates silently re-issued a fresh SELECT
+# per touched object. That's what made a 34-day-stale room cost ~340
+# queries/28s on a single page load. Batching the commit instead (one
+# per _FINALIZE_BATCH_SIZE dates, not one per date) cuts both the commit
+# count and the reload count by the same factor, with no change in which
+# dates get decided, what they're decided as, or the crown/point/badge
+# rows that result - see finalize_due_crowns' docstring below for the
+# conflict-safety argument. 50 is arbitrary but deliberately small enough
+# to keep two things bounded: how much work a crash mid-backlog would
+# need to redo (idempotent either way, just re-walked), and how many
+# already-decided dates a same-batch IntegrityError (see below) discards
+# and leaves for the next ordinary call to redo.
+_FINALIZE_BATCH_SIZE = 50
+
+
+def _finalize_one_date(room, members, habits_by_user, cursor):
+    """Decides (but does not commit) the crown for exactly one date -
+    unchanged logic, factored out of finalize_due_crowns so that function
+    can commit in batches instead of once per date. Returns the winning
+    user id (for a later, deduped badge check) or None."""
+    winner = points.crown_winner(_crown_candidates(room, members, cursor, habits_by_user))
+    if winner is None:
+        return None
+    _, _, winner_user_id, winner_checkin_id, winner_habit_id = winner
+    db.session.add(RoomCrown(room_id=room.id, date=cursor, user_id=winner_user_id, checkin_id=winner_checkin_id))
+    winner_habit = habits_by_user.get(winner_user_id)
+    # Same anti-farming suppression as the daily/milestone points (see
+    # habits.checkin) - the crown record itself still stands, only the +2
+    # is withheld on the one day it could double-pay a same-day archive-
+    # then-rejoin.
+    crown_suppressed = (
+        winner_habit is not None
+        and winner_habit.first_day_points_suppressed
+        and cursor == winner_habit.created_on
+    )
+    if not crown_suppressed:
+        db.session.add(PointTransaction(
+            user_id=winner_user_id, habit_id=winner_habit_id,
+            amount=points.CROWN_BONUS, reason="crown", date=cursor,
+        ))
+    return winner_user_id
+
+
 def finalize_due_crowns(room, members=None, habits_by_user=None):
     """Lazily finalizes the crown for every date that's fully closed and
     not yet decided - safe to call on every room-page/dashboard load.
@@ -403,6 +449,21 @@ def finalize_due_crowns(room, members=None, habits_by_user=None):
     call. The UNIQUE(room_id, date) constraint still makes a concurrent
     double-finalize of the same date a no-op rather than a double-award, so
     this never needs a lock or a cron.
+
+    Commits in batches of _FINALIZE_BATCH_SIZE dates (not once per date -
+    see that constant's comment) and re-reads `room.finalized_through`
+    from the ORM at the top of every loop iteration rather than tracking
+    it locally, so a batch's outcome is always the single source of truth
+    for where to resume: on success the next date is simply the one after
+    it; on an IntegrityError (another request's call finalized part of
+    this same range first - the exact race the UNIQUE constraint exists
+    for), the rollback expires `room` along with everything else, so the
+    very next read of `room.finalized_through` reflects whatever that
+    other call actually committed, and this function simply stops (`win
+    some, lose none` - nothing already committed by anyone is redone or
+    re-awarded). Whatever's left (if anything) is picked up by the next
+    ordinary call, exactly as the module docstring above already
+    promises for any partial backlog.
 
     `habits_by_user` lets a caller that already batch-fetched member habits
     pass them in instead of this re-fetching - safe even though finalizing
@@ -419,54 +480,56 @@ def finalize_due_crowns(room, members=None, habits_by_user=None):
     # has moved past it - so nothing newer than the most-behind member's
     # own "yesterday" is even worth checking yet.
     horizon = min(local_today(m.user) for m in members) - timedelta(days=1)
-    cursor = (room.finalized_through + timedelta(days=1)) if room.finalized_through else room.start_date
 
-    while cursor <= horizon:
-        if not _date_closed(room, members, cursor):
+    all_winner_user_ids = set()
+    batch_winner_user_ids = set()
+    dates_in_batch = 0
+
+    def commit_batch():
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            return False
+        all_winner_user_ids.update(batch_winner_user_ids)
+        batch_winner_user_ids.clear()
+        return True
+
+    while True:
+        cursor = (room.finalized_through + timedelta(days=1)) if room.finalized_through else room.start_date
+        if cursor > horizon or not _date_closed(room, members, cursor):
             # Dates must be decided in order - if this one isn't closed yet
             # (someone eligible for it hasn't reached their own tomorrow),
             # nothing after it can be trusted to be closed either.
             break
-        winner = points.crown_winner(_crown_candidates(room, members, cursor, habits_by_user))
-        if winner is not None:
-            _, _, winner_user_id, winner_checkin_id, winner_habit_id = winner
-            db.session.add(RoomCrown(
-                room_id=room.id, date=cursor, user_id=winner_user_id, checkin_id=winner_checkin_id,
-            ))
-            winner_habit = habits_by_user.get(winner_user_id)
-            # Same anti-farming suppression as the daily/milestone points
-            # (see habits.checkin) - the crown record itself still stands,
-            # only the +2 is withheld on the one day it could double-pay a
-            # same-day archive-then-rejoin.
-            crown_suppressed = (
-                winner_habit is not None
-                and winner_habit.first_day_points_suppressed
-                and cursor == winner_habit.created_on
-            )
-            if not crown_suppressed:
-                db.session.add(PointTransaction(
-                    user_id=winner_user_id, habit_id=winner_habit_id,
-                    amount=points.CROWN_BONUS, reason="crown", date=cursor,
-                ))
+        winner_user_id = _finalize_one_date(room, members, habits_by_user, cursor)
+        if winner_user_id is not None:
+            batch_winner_user_ids.add(winner_user_id)
         room.finalized_through = cursor
-        try:
-            db.session.commit()
-        except IntegrityError:
-            # A near-simultaneous call (another request) already finalized
-            # this exact date first - the date is still decided, just not by
-            # us; advance past it without re-awarding.
-            db.session.rollback()
-            room.finalized_through = cursor
-            db.session.commit()
-        else:
-            if winner is not None:
-                # Lands on whichever page load happened to finalize this
-                # date, not necessarily the winner's own - that's fine,
-                # the badge shows up next time they load a page.
-                winner_user = db.session.get(User, winner_user_id)
-                if winner_user is not None:
-                    badges.check_and_award(winner_user)
-        cursor += timedelta(days=1)
+        dates_in_batch += 1
+        if dates_in_batch >= _FINALIZE_BATCH_SIZE:
+            dates_in_batch = 0
+            if not commit_batch():
+                return
+
+    if dates_in_batch and not commit_batch():
+        return
+
+    for user_id in all_winner_user_ids:
+        # Lands on whichever page load happened to finalize this date, not
+        # necessarily the winner's own - that's fine, the badge shows up
+        # next time they load a page. Checked once per distinct winner
+        # across the whole backlog (not once per date won) - check_and_
+        # award (habitual/badges.py) is a pure function of the user's
+        # current cumulative state (total crown count, best streak ever,
+        # etc.), never of "what changed since the last call", so it
+        # awards exactly the same badges, on exactly the same earned_on
+        # date (today - see its own docstring), regardless of how many
+        # times or in what order it's called once every crown/point row
+        # above has actually landed.
+        winner_user = db.session.get(User, user_id)
+        if winner_user is not None:
+            badges.check_and_award(winner_user)
 
 
 def room_bundle_for_user(user):

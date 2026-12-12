@@ -7,7 +7,8 @@ from wtforms.validators import DataRequired, Length, ValidationError
 
 from habitual import db, game
 from habitual.habits import (
-    CATEGORY_DISPLAY_NAME, _habit_view, _header_stats, _is_ended_fleet_habit, _user_habits, nav_shell_context,
+    CATEGORY_DISPLAY_NAME, _best_current_streak, _habit_view, _header_stats, _is_ended_fleet_habit, _user_habits,
+    nav_shell_context,
 )
 from habitual.models import Checkin, Colony, Habit
 from habitual.utils.time import local_today
@@ -193,11 +194,15 @@ def _colony_context(user):
     # counts above) is unfiltered on purpose - it counts every check-in
     # this user has ever made, ended fleet or not, same as it already
     # does for archived habits.
-    habit_cards = [
-        _habit_view(h, today, header["freezes_held"])
-        for h in _user_habits(user)
-        if not _is_ended_fleet_habit(h, user)
-    ]
+    #
+    # habit_rows is kept (not just inlined into habit_cards below) so the
+    # nav shell pills below can reuse it - same fix as habits._dashboard_
+    # context's own nav_balance/nav_freezes_held/nav_streak lines, per
+    # nav_shell_context's docstring: this used to call that helper
+    # instead, which reloaded _header_stats and _user_habits a second
+    # time every /colony load.
+    habit_rows = [h for h in _user_habits(user) if not _is_ended_fleet_habit(h, user)]
+    habit_cards = [_habit_view(h, today, header["freezes_held"]) for h in habit_rows]
     return {
         "colony": colony_row,
         "colony_level": game.colony_level(header["earned_points"]),
@@ -206,6 +211,9 @@ def _colony_context(user):
         "building_type_for_category": game.BUILDING_TYPE_FOR_CATEGORY,
         "planet_scale": PLANET_SCALE,
         "moon_slot": MOON_SLOT,
+        "nav_balance": header["balance"],
+        "nav_freezes_held": header["freezes_held"],
+        "nav_streak": _best_current_streak(habit_rows, today),
         **header,
     }
 
@@ -218,10 +226,10 @@ def colony_home():
     if gate is not None:
         return gate
 
-    context = {
-        **_colony_context(current_user),
-        **nav_shell_context(current_user),
-    }
+    # _colony_context already includes nav_balance/nav_freezes_held/
+    # nav_streak (see its own comment) - no separate nav_shell_context
+    # call needed here any more.
+    context = _colony_context(current_user)
     return render_template("colony/home.html", **context)
 
 

@@ -844,6 +844,92 @@ def test_late_joiner_does_not_reopen_already_finalized_dates(client, db):
     assert crown_after.user_id == early_user.id
 
 
+def test_finalize_due_crowns_handles_a_long_backlog_in_a_bounded_number_of_queries(client, db, count_queries):
+    # Regression test for the perf fix: finalize_due_crowns used to commit
+    # once PER DATE, and SQLAlchemy's default expire_on_commit meant every
+    # commit threw away the room/members/habits objects the loop was
+    # holding, forcing a fresh reload on the very next date - a real
+    # 34-day-stale room measured ~340 queries/28s from this alone. The fix
+    # batches commits (_FINALIZE_BATCH_SIZE) instead of committing per
+    # date - this test proves that changed nothing about WHAT gets
+    # decided (same crown/point/badge outcome a correct day-by-day walk
+    # would produce) and only changed HOW MANY round trips it costs.
+    BACKLOG_DAYS = 120  # > 2x _FINALIZE_BATCH_SIZE, so this exercises more than one batch
+    user = _login(client, db, username="long_backlog_winner")
+    today = local_today(user)
+    d0 = today - timedelta(days=BACKLOG_DAYS)
+    room = _create_room(db, user, duration_days=BACKLOG_DAYS + 30, start_date=d0)
+    habit = Habit.query.filter_by(room_id=room.id, user_id=user.id).first()
+
+    # One valid-proof check-in every single day of the backlog - solo
+    # member, so every closed day has exactly one (winning) candidate.
+    for n in range(BACKLOG_DAYS):
+        day = d0 + timedelta(days=n)
+        db.session.add(Checkin(
+            habit_id=habit.id, date=day, proof_note="logged today's run",
+            created_at=datetime(day.year, day.month, day.day, 8, 0, tzinfo=dt_timezone.utc),
+        ))
+    db.session.commit()
+
+    with count_queries() as queries:
+        finalize_due_crowns(room)
+    first_call_queries = queries()
+
+    horizon = today - timedelta(days=1)
+    room_after = db.session.get(Room, room.id)
+    assert room_after.finalized_through == horizon
+
+    # Every one of the BACKLOG_DAYS closed dates got its crown and its
+    # point bonus - nothing skipped, nothing double-awarded, no
+    # suppression (this habit was never archived-and-recreated).
+    crowns = RoomCrown.query.filter_by(room_id=room.id).all()
+    assert len(crowns) == BACKLOG_DAYS
+    assert {c.date for c in crowns} == {d0 + timedelta(days=n) for n in range(BACKLOG_DAYS)}
+    assert all(c.user_id == user.id for c in crowns)
+    crown_transactions = PointTransaction.query.filter_by(habit_id=habit.id, reason="crown").all()
+    assert len(crown_transactions) == BACKLOG_DAYS
+    assert sum(t.amount for t in crown_transactions) == BACKLOG_DAYS * points.CROWN_BONUS
+
+    # 120 crowns clears the crown_collector threshold (10) - proves badge
+    # awarding survived being batched (once per distinct winner, not once
+    # per date - see finalize_due_crowns' docstring) rather than silently
+    # dropped.
+    from habitual.models import Badge
+    from habitual.badges import CROWN_COLLECTOR
+    assert Badge.query.filter_by(user_id=user.id, type=CROWN_COLLECTOR).count() == 1
+
+    # Bounded, not just "fewer than before". Two real rows (a RoomCrown +
+    # a PointTransaction) per won date is an inherent floor - no amount
+    # of batching avoids those BACKLOG_DAYS*2 inserts - so the budget is
+    # that floor plus a small constant margin for setup, batch-boundary
+    # reloads (ceil(BACKLOG_DAYS / _FINALIZE_BATCH_SIZE) of those, not
+    # one per date) and badge bookkeeping. The old per-date-commit code
+    # measured roughly 10x this (a full room/members/habits/checkins/
+    # freezes/point_transactions reload after every single date's
+    # commit) - this budget would reject that by a wide margin while
+    # still tolerating real, bounded, non-backlog-scaling overhead.
+    budget = BACKLOG_DAYS * 2 + 50
+    assert first_call_queries <= budget, (
+        f"{first_call_queries} queries for a {BACKLOG_DAYS}-day backlog exceeds the {budget}-query "
+        "budget (2 rows/date + a small constant) - finalize_due_crowns looks like it's reloading "
+        "objects per date again instead of per batch"
+    )
+
+    # Idempotency survives batching too - calling it again decides nothing
+    # new and re-awards nothing (same contract as test_finalize_due_
+    # crowns_twice_awards_only_once above, at backlog scale).
+    with count_queries() as second_call_queries:
+        finalize_due_crowns(room)
+    assert RoomCrown.query.filter_by(room_id=room.id).count() == BACKLOG_DAYS
+    assert PointTransaction.query.filter_by(habit_id=habit.id, reason="crown").count() == BACKLOG_DAYS
+    assert Badge.query.filter_by(user_id=user.id, type=CROWN_COLLECTOR).count() == 1
+    # Nothing left to decide - members/habits_by_user get their one fetch
+    # (this call passes neither in, same as every page-load caller that
+    # doesn't already have them), then the loop's first iteration finds
+    # cursor > horizon and exits immediately, with no per-date cost at all.
+    assert second_call_queries() <= 10
+
+
 # -- room page -----------------------------------------------------------------
 
 
