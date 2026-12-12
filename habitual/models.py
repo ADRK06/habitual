@@ -15,6 +15,11 @@ class User(UserMixin, db.Model):
     password_hash = db.Column(db.String(255), nullable=False)
     timezone = db.Column(db.String(50), nullable=False, default="Asia/Kolkata")
     theme = db.Column(db.String(10), nullable=False, default="dark")
+    # Minutes since local midnight (480-1290 = 08:00-21:30, enforced server-
+    # side at save time) for the one daily reminder push - NULL means
+    # reminders are off. Read-only with respect to `timezone` above: turning
+    # reminders on never changes it (see habitual.push - Phase 10 plan).
+    reminder_minutes_local = db.Column(db.Integer, nullable=True)
     created_at = db.Column(
         db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(dt_timezone.utc)
     )
@@ -413,4 +418,82 @@ class Colony(db.Model):
 
     user = db.relationship(
         "User", backref=db.backref("colony", uselist=False, cascade="all, delete-orphan", passive_deletes=False)
+    )
+
+
+class PushSubscription(db.Model):
+    """One row per subscribed browser/device (Phase 10 - web push reminders),
+    not per user - a user can hold several (phone + laptop). `endpoint` is
+    globally unique per browser subscription, so POST /push/subscribe is an
+    upsert keyed on it: a shared device re-subscribing under a different
+    logged-in user REASSIGNS the row to that user rather than rejecting -
+    see habitual.push.subscribe. Deletion is the only disable mechanism (no
+    soft "enabled" flag) - a dead subscription has no history value worth
+    keeping, unlike a habit or check-in."""
+
+    __tablename__ = "push_subscriptions"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    endpoint = db.Column(db.Text, nullable=False, unique=True)
+    p256dh = db.Column(db.Text, nullable=False)
+    auth = db.Column(db.Text, nullable=False)
+    # Captured from the browser at subscribe time - informational only,
+    # never drives scheduling (User.timezone is read-only for that - see
+    # its own comment). Lets the settings panel show a neutral "this device
+    # is in X, your account uses Y" note on a mismatch, nothing more.
+    browser_timezone = db.Column(db.String(50), nullable=True)
+    created_at = db.Column(
+        db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(dt_timezone.utc)
+    )
+    # Stamped on every send ATTEMPT to this subscription, success or
+    # failure - a health/debug signal only (e.g. a future cleanup job could
+    # prune subscriptions untouched for months). Not a selection mechanism:
+    # a reminder goes to every subscription a user holds, capped only by
+    # the 10-per-user registration limit enforced at subscribe time.
+    last_notified_at = db.Column(db.DateTime(timezone=True), nullable=True)
+
+
+class ReminderLog(db.Model):
+    """Idempotent, overlap-safe claim log for reminder sends (Phase 10) -
+    exactly the UNIQUE-constraint-plus-commit-then-catch-IntegrityError
+    pattern habitual.rooms.finalize_due_crowns already uses for the same
+    "claim this unit of work, lock-free" problem.
+
+    `kind` is a fixed SLOT NAME ("daily_reminder" for this entire phase),
+    never the decided outcome - claiming the slot (insert + commit with
+    `outcome` still NULL) must collide identically no matter what any
+    concurrent run would go on to decide, or two overlapping runs could
+    each land on a different outcome, neither colliding with the other,
+    and both send. Only the run that wins the slot then calls
+    decide_reminder and UPDATEs this same row's `outcome`/
+    `habits_left_count` - an UPDATE on a row this run already exclusively
+    owns has nothing left to conflict with. A future phase (e.g. a storm/
+    supply-crate kind) adds its OWN slot name, independently tracked by
+    the same unique key, without touching this phase's rows at all - that
+    future-kinds extension point is the reason `kind` exists as a column
+    rather than being implicit."""
+
+    __tablename__ = "reminder_log"
+    __table_args__ = (
+        db.UniqueConstraint("user_id", "date", "kind", "channel", name="uq_reminder_log_user_date_kind_channel"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    date = db.Column(db.Date, nullable=False)
+    kind = db.Column(db.String(30), nullable=False)
+    # NULL between the slot claim and decide_reminder actually running -
+    # "streak_risk" / "nudge" / "none" after that (habitual.push.
+    # reminder_payload builds content from this, never from a free-text
+    # field - see CLAUDE.md's reminders privacy rule).
+    outcome = db.Column(db.String(30), nullable=True)
+    channel = db.Column(db.String(20), nullable=False, default="push", server_default="push")
+    habits_left_count = db.Column(db.Integer, nullable=True)
+    # How many subscriptions were actually attempted this send - a summary
+    # metric for the settings panel/debugging, not a cap (there is no
+    # per-device cap - see PushSubscription's comment).
+    devices_notified = db.Column(db.Integer, nullable=False, default=0, server_default="0")
+    created_at = db.Column(
+        db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(dt_timezone.utc)
     )
