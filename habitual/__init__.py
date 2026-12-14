@@ -37,6 +37,7 @@ def create_app(config_class=Config):
     from habitual.avatar import avatar as avatar_blueprint
     from habitual.colony import colony as colony_blueprint
     from habitual.habits import habits as habits_blueprint
+    from habitual.push import push as push_blueprint
     from habitual.rooms import rooms as rooms_blueprint
     from habitual.cli import admin_reset_password, dev_backdate, send_test_email
     from habitual.errors import forbidden, not_found, rate_limited, server_error
@@ -45,6 +46,7 @@ def create_app(config_class=Config):
     app.register_blueprint(avatar_blueprint)
     app.register_blueprint(colony_blueprint)
     app.register_blueprint(habits_blueprint)
+    app.register_blueprint(push_blueprint)
     app.register_blueprint(rooms_blueprint)
 
     if app.config.get("HABITUAL_DEV"):
